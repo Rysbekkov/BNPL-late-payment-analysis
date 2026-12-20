@@ -1,0 +1,129 @@
+---
+title: "Food-Related Buy Now, Pay Later Use and Late Payments Among U.S. Consumers"
+subtitle: "Day 1 of 6 · Preparing the 2025 SHED sample"
+author: "Atabek Rysbekov"
+date: "December 16, 2026"
+output:
+  word_document: default
+  html_document:
+    toc: true
+    toc_depth: 2
+---
+
+# Sample selection and descriptive statistics
+
+## 1. Research questions and data
+
+I study whether people who used Buy Now, Pay Later (BNPL) for groceries or food delivery were more likely to report a late BNPL payment than other BNPL users. I also ask whether that association varies across household income groups.
+
+I use the Federal Reserve’s **2025 Survey of Household Economics and Decisionmaking (SHED)**. The CSV contains all **12,934 respondents**. I select ten fields for the main analysis and use the respondent ID to check for duplicates.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo=TRUE, warning=FALSE, message=FALSE,
+                      fig.width=6.4, fig.height=3.5, fig.align="center")
+options(width=80)
+library(ggplot2)
+```
+
+```{r load-and-filter}
+# Read the 2025 SHED file from this notebook's directory.
+data_file <- "SHED2025_BNPL_data.csv"
+if (!file.exists(data_file)) stop("Keep the CSV in the same folder as this Rmd.")
+survey <- read.csv(data_file, stringsAsFactors=FALSE, fileEncoding="UTF-8")
+keep <- c("shedid", "BNPL1", "BNPL3", "BNPL6_b", "inc_4cat_50k", "ppage",
+          "ppemploy", "ppeducat", "BNPL4_e", "weight")
+stopifnot(all(keep %in% names(survey)))
+raw <- survey[, keep, drop=FALSE]
+
+# BNPL1 identifies respondents who used BNPL in the past year.
+nrow(raw)
+sum(raw$BNPL1 == "Yes")
+sum(duplicated(raw$shedid))
+stopifnot(!anyNA(raw$shedid), !anyDuplicated(raw$shedid))
+
+# Only BNPL users received the questions about purchases and late payments.
+eda <- subset(raw, BNPL1 == "Yes")
+nrow(eda)
+stopifnot(nrow(raw) == 12934, nrow(eda) == 2004)
+```
+
+## 2. Checking responses, recoding, and missing values
+
+The survey skipped the purchase and late-payment questions for **10,930 non-users**. I exclude these respondents because they were ineligible for those questions. All **2,004 BNPL users** have complete values for the study variables in the released data. The survey provider filled in some missing responses before release. I use those values as supplied for the main analysis.
+
+```{r recode}
+# Give the survey fields descriptive names and set reference categories.
+eda$late_payment <- factor(eda$BNPL3, levels=c("No","Yes"))
+eda$late01 <- as.integer(eda$BNPL3 == "Yes")
+eda$food_use <- factor(ifelse(eda$BNPL6_b == "Groceries or food delivery",
+                              "Food-related BNPL", "Other BNPL"),
+                       levels=c("Other BNPL","Food-related BNPL"))
+eda$income <- factor(eda$inc_4cat_50k,
+                     levels=c("Less than $25,000", "$25,000–$49,999",
+                              "$50,000–$99,999", "$100,000 or more"),
+                     labels=c("Under $25k", "$25k–$49k", "$50k–$99k", "$100k+"))
+eda$employment <- factor(eda$ppemploy,
+                         levels=c("Working full-time", "Working part-time", "Not working"))
+eda$education <- factor(eda$ppeducat,
+                        levels=c("No high school diploma or GED",
+                                 "High school graduate (high school diploma or the equivalent GED)",
+                                 "Some college or Associate's degree",
+                                 "Bachelor's degree or higher"),
+                        labels=c("No diploma/GED", "High school/GED",
+                                 "Some college/associate", "Bachelor's+"))
+eda$only_way <- factor(eda$BNPL4_e, levels=c("No","Yes"))
+eda$age <- as.numeric(eda$ppage)
+eda$survey_weight <- as.numeric(eda$weight)
+eda$age_group <- cut(eda$age, breaks=c(17,24,34,44,54,64,74,Inf),
+                     labels=c("18-24","25-34","35-44","45-54","55-64","65-74","75+"))
+
+vars <- c("BNPL3","BNPL6_b","inc_4cat_50k","ppage",
+          "ppemploy","ppeducat","BNPL4_e","weight")
+sapply(eda[vars], function(x) sum(is.na(x) | x == ""))
+
+# Check the response codes and the derived variables before analysis.
+stopifnot(all(eda$BNPL3 %in% c("No", "Yes")),
+          all(eda$BNPL6_b %in% c("Not selected", "Groceries or food delivery")),
+          all(complete.cases(eda[, c("late_payment", "food_use", "income",
+             "employment", "education", "only_way", "age", "age_group",
+             "survey_weight")])), all(eda$survey_weight > 0))
+```
+
+## 3. Descriptive statistics for the main variables
+
+I summarize age in years and the unitless survey weights using the five-number summary, mean and standard deviation. The histogram shows how ages are distributed across the sample.
+
+```{r numerical-summaries}
+summary(eda$age)
+sd(eda$age)
+summary(eda$survey_weight)
+sd(eda$survey_weight)
+```
+
+```{r age-histogram, fig.cap="Figure A1. Distribution of age among 2,004 BNPL users in the 2025 SHED."}
+
+ggplot(eda, aes(x=age)) +
+  geom_histogram(binwidth=5, boundary=15, fill="#547E94", color="white") +
+  labs(x="Age (years)", y="Number of BNPL users") + theme_minimal(base_size=11)
+```
+
+I also count responses and calculate percentages for each categorical variable. The age groups help display the distribution while retaining individual ages for analysis.
+
+```{r categorical-summaries}
+cat_vars <- c("late_payment","food_use","income","employment",
+              "education","only_way","age_group")
+for (v in cat_vars) {
+  cat("\n\n", v, "\n")
+  tab <- table(eda[[v]])
+  print(data.frame(Category=names(tab), Count=as.integer(tab),
+                   Percent=round(100*as.vector(prop.table(tab)),1)))
+}
+```
+
+The median age of BNPL users was 43. Of the 2,004 users, 375 selected groceries or food delivery and 487 reported a late payment. I next compare the share reporting a late payment in each purchase group.
+
+# Data source and references
+
+Board of Governors of the Federal Reserve System. (2026). *Survey of Household Economics and Decisionmaking* [2025 dataset]. <https://doi.org/10.17016/datasets.002>
+
+Board of Governors of the Federal Reserve System. (2026). *Codebook for 2025 Survey of Household Economics and Decisionmaking*. <https://www.federalreserve.gov/consumerscommunities/files/SHED_2025codebook.pdf>
