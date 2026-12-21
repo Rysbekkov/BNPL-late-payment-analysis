@@ -1,8 +1,8 @@
 ---
 title: "Food-Related Buy Now, Pay Later Use and Late Payments Among U.S. Consumers"
-subtitle: "Day 1 of 6 · Preparing the 2025 SHED sample"
+subtitle: "Day 2 of 6 · Comparing late payments by purchase type and income"
 author: "Atabek Rysbekov"
-date: "December 16, 2026"
+date: "December 17, 2026"
 output:
   word_document: default
   html_document:
@@ -121,6 +121,145 @@ for (v in cat_vars) {
 ```
 
 The median age of BNPL users was 43. Of the 2,004 users, 375 selected groceries or food delivery and 487 reported a late payment. I next compare the share reporting a late payment in each purchase group.
+
+# Late payments across groups
+
+## 4. Late payments and food-related BNPL use
+
+I calculate the **percentage reporting a late BNPL payment within each purchase group**. Respondents could select several purchase types. The food-related group includes everyone who selected groceries or food delivery. The other group includes everyone who did not select that option.
+
+```{r food-late-table}
+food_tab <- table(eda$food_use, eda$late_payment)
+food_tab
+round(100*prop.table(food_tab,1),1)
+
+food_results <- data.frame(
+  food_use=rownames(food_tab),
+  n=rowSums(food_tab),
+  late_yes=food_tab[,"Yes"])
+food_results$late_pct <- 100*food_results$late_yes/food_results$n
+knitr::kable(food_results, digits=1,
+             caption="Reported late BNPL payments by purchase group (unweighted).")
+```
+
+```{r figure-food, fig.cap="Figure A2. Percentage reporting a late BNPL payment by food-related BNPL use (unweighted)."}
+# Compare late-payment rates in the two purchase groups.
+ggplot(food_results, aes(x=food_use, y=late_pct, fill=food_use)) +
+  geom_col(width=.55, show.legend=FALSE) +
+  geom_text(aes(label=paste0(round(late_pct,1),"%")), vjust=-.5) +
+  scale_y_continuous(limits=c(0,55)) +
+  labs(x="BNPL purchase group", y="Reported late payment (%)") +
+  theme_minimal(base_size=11)
+```
+
+## 5. How late payments vary across household incomes
+
+I keep the **four original income categories** and compare late-payment rates within each one. I also check how common food-related BNPL use is at each income level.
+
+```{r income-relationships}
+# Late-payment percentages within each income group.
+income_tab <- table(eda$income, eda$late_payment)
+income_tab
+round(100*prop.table(income_tab,1),1)
+
+# Within each income x food group, find counts and late-payment percentages.
+cross <- aggregate(late01 ~ income + food_use, data=eda,
+                   FUN=function(z) c(n=length(z), late=sum(z), rate=mean(z)))
+income_food <- data.frame(income=cross$income, food_use=cross$food_use,
+                          n=cross$late01[,"n"], late_yes=cross$late01[,"late"],
+                          late_pct=100*cross$late01[,"rate"])
+knitr::kable(income_food, digits=1,
+             caption="Late-payment rate within each income and purchase group (unweighted).")
+```
+
+```{r figure-income, fig.cap="Figure A3. Late BNPL payment percentages within each income and purchase group (unweighted). Each bar uses the number of respondents in that specific group as its denominator."}
+
+ggplot(income_food, aes(x=income, y=late_pct, fill=food_use)) +
+  geom_col(position=position_dodge(width=.75), width=.68) +
+  geom_text(aes(label=paste0(round(late_pct,1),"%")),
+            position=position_dodge(width=.75), vjust=-.4, size=3) +
+  scale_y_continuous(limits=c(0,60)) +
+  labs(x="Annual household income", y="Late payment within group (%)",
+       fill="Purchase group") +
+  theme_minimal(base_size=11) + theme(legend.position="bottom")
+```
+
+```{r income-food-composition}
+# Check whether food-related use is equally common at different incomes.
+food_income_tab <- table(eda$income, eda$food_use)
+food_income_tab
+round(100*prop.table(food_income_tab,1),1)
+```
+
+## 6. Age, education, employment and affordability
+
+I compare age distributions by late-payment status and calculate the share reporting late payments within each group. These comparisons describe one variable at a time.
+
+```{r age-and-late}
+by(eda$age, eda$late_payment, summary)
+by(eda$age, eda$late_payment, sd)
+```
+
+```{r figure-age, fig.cap="Figure A4. Age of BNPL users by whether a late BNPL payment was reported."}
+ggplot(eda, aes(x=late_payment, y=age, fill=late_payment)) +
+  geom_boxplot(show.legend=FALSE) +
+  labs(x="Reported late BNPL payment", y="Age (years)") +
+  theme_minimal(base_size=11)
+```
+
+```{r other-two-way-tables}
+# Calculate the percentage reporting late payments within each group.
+for (v in c("employment","education","only_way","age_group")) {
+  cat("\n\n",v,"\n")
+  tab <- table(eda[[v]], eda$late_payment)
+  print(tab)
+  print(round(100*prop.table(tab,1),1))
+}
+```
+
+```{r figure-affordability, fig.cap="Figure A5. Late-payment percentages by whether BNPL was the only way to afford the most recent purchase."}
+# This motivation for using BNPL may be related to financial difficulty.
+afford_tab <- table(eda$only_way, eda$late_payment)
+afford_results <- data.frame(only_way=rownames(afford_tab),
+                             late_pct=100*afford_tab[,"Yes"]/rowSums(afford_tab))
+ggplot(afford_results, aes(x=only_way, y=late_pct, fill=only_way)) +
+  geom_col(width=.55,show.legend=FALSE) +
+  geom_text(aes(label=paste0(round(late_pct,1),"%")), vjust=-.45) +
+  scale_y_continuous(limits=c(0,45)) +
+  labs(x="BNPL was only way to afford most recent purchase",
+       y="Reported late payment (%)") + theme_minimal(base_size=11)
+```
+
+## 7. Survey-weighted check
+
+I use the SHED cross-sectional survey weight (`weight`) to check whether the pattern changes when some respondents contribute more to the estimates than others. The counts above remain unweighted.
+
+```{r weighted-check}
+# Weighted overall share of BNPL users reporting a late payment.
+weighted.mean(eda$late01, eda$survey_weight)
+
+# Weighted late-payment percentages in each purchase group.
+weighted_food <- sapply(split(eda, eda$food_use), function(z) {
+  100*weighted.mean(z$late01,z$survey_weight)
+})
+round(weighted_food,1)
+
+# Weighted late-payment percentages across income levels.
+weighted_income <- sapply(split(eda, eda$income), function(z) {
+  100*weighted.mean(z$late01,z$survey_weight)
+})
+round(weighted_income,1)
+```
+
+## 8. What the group comparisons show
+
+- In the unweighted sample, **168/375 (44.8%)** food-related BNPL users reported a late payment, compared with **319/1,629 (19.6%)** other BNPL users.
+- Late-payment percentages decreased across higher household-income categories, from **38.2%** (under \$25,000) to **10.5%** (\$100,000 or more).
+- Food-related users reported late payments more often in **every income category**. The size of the gap varied across groups.
+- BNPL users who said the payment plan was the only way to afford their most recent purchase reported late payments more often (**34.6% vs. 10.1%**). This suggests that financial necessity could also matter.
+- The survey records purchases and late payments separately, so it cannot identify which purchase was paid late.
+
+Income is related to both food purchases and late payments. How much of the association between food use and late payments remains after accounting for income and other differences between users?
 
 # Data source and references
 
